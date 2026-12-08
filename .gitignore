@@ -5,3 +5,12 @@ __pycache__/
 *.csv
 *.duckdb
 init.sql
+
+# Fichiers temporaires Spark et anciens TP
+derby.log
+silver.log
+metastore_db/
+polaris/
+trino/
+warehouse/
+bigdata_project/data/
