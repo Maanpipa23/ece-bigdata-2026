@@ -14,18 +14,20 @@ spark = (
 spark.sparkContext.setLogLevel("WARN")
 
 df = spark.read.option("header", True).option("inferSchema", True).csv(INPUT)
-
 OUTPUT.mkdir(parents=True, exist_ok=True)
 
-# Consommation moyenne par type de bâtiment
+def save_result(data, name):
+    data.coalesce(1).write.mode("overwrite").option("header", True).csv(str(OUTPUT / name))
+
+# 1. Consommation moyenne par type de bâtiment
 by_type = (
     df.groupBy("building_type")
     .agg(F.round(F.avg("consumption_kwh"), 2).alias("consumption_kwh"))
 )
 by_type.show()
-by_type.coalesce(1).write.mode("overwrite").option("header", True).csv(str(OUTPUT / "consumption_by_type"))
+save_result(by_type, "consumption_by_type")
 
-# Consommation moyenne par heure
+# 2. Consommation moyenne par heure
 by_hour = (
     df.withColumn("hour", F.hour("timestamp"))
     .groupBy("hour")
@@ -33,17 +35,36 @@ by_hour = (
     .orderBy("hour")
 )
 by_hour.show(24)
-by_hour.coalesce(1).write.mode("overwrite").option("header", True).csv(str(OUTPUT / "consumption_by_hour"))
+save_result(by_hour, "consumption_by_hour")
 
-# Corrélation entre température et consommation
+# 3. Consommation moyenne par type de jour
+by_day_type = (
+    df.groupBy("day_type")
+    .agg(F.round(F.avg("consumption_kwh"), 2).alias("consumption_kwh"))
+)
+by_day_type.show()
+save_result(by_day_type, "consumption_by_day_type")
+
+# 4. Consommation moyenne par jour de la semaine
+by_weekday = (
+    df.withColumn("weekday", F.date_format("timestamp", "EEEE"))
+    .groupBy("weekday")
+    .agg(F.round(F.avg("consumption_kwh"), 2).alias("consumption_kwh"))
+    .orderBy(F.min(F.dayofweek("timestamp")))
+)
+by_weekday.show()
+save_result(by_weekday, "consumption_by_weekday")
+
+# 5. Corrélation entre température et consommation
 correlation = df.stat.corr("temperature_c", "consumption_kwh")
 print(f"Corrélation température / consommation : {correlation:.3f}")
 
-spark.createDataFrame(
+correlation_df = spark.createDataFrame(
     [("temperature_c", "consumption_kwh", correlation)],
     ["variable_1", "variable_2", "correlation"]
-).coalesce(1).write.mode("overwrite").option("header", True).csv(str(OUTPUT / "temperature_correlation"))
+)
+save_result(correlation_df, "temperature_correlation")
 
-print("Les trois analyses Spark ont été enregistrées dans", OUTPUT)
+print("Les cinq analyses Spark ont été enregistrées dans", OUTPUT)
 
 spark.stop()
